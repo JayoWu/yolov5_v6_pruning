@@ -283,8 +283,7 @@ def train(hyp,  # path/to/hyp.yaml or hyp dictionary
 
     # Start training
     t0 = time.time()
-    nw = max(round(hyp['warmup_epochs'] * nb), 1000)  # number of warmup iterations, max(3 epochs, 1k iterations)
-    # nw = min(nw, (epochs - start_epoch) / 2 * nb)  # limit warmup to < 1/2 of training
+    nw = round(hyp['warmup_epochs'] * nb)
     last_opt_step = -1
     maps = np.zeros(nc)  # mAP per class
     results = (0, 0, 0, 0, 0, 0, 0)  # P, R, mAP@.5, mAP@.5-.95, val_loss(box, obj, cls)
@@ -323,7 +322,7 @@ def train(hyp,  # path/to/hyp.yaml or hyp dictionary
             imgs = imgs.to(device, non_blocking=True).float() / 255.0  # uint8 to float32, 0-255 to 0.0-1.0
 
             # Warmup
-            if ni <= nw:
+            if nw > 0 and ni <= nw:
                 xi = [0, nw]  # x interp
                 # compute_loss.gr = np.interp(ni, xi, [0.0, 1.0])  # iou loss ratio (obj_loss = 1.0 or iou)
                 accumulate = max(1, np.interp(ni, xi, [1, nbs / batch_size]).round())
@@ -359,7 +358,7 @@ def train(hyp,  # path/to/hyp.yaml or hyp dictionary
 
             BNOptimizer.updateBN_scaler(sr_flag, cfg_model.module_list, opt.scale, prune_idx, epoch, scaler, idx2mask, opt)
             # Optimize
-            if ni - last_opt_step >= accumulate:
+            if ni - last_opt_step >= accumulate or i + 1 == nb:
                 scaler.step(optimizer)  # optimizer.step
                 scaler.update()
                 optimizer.zero_grad()

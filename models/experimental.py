@@ -106,6 +106,7 @@ def attempt_load(weights, map_location=None, inplace=True, fuse=True):
                 if not isinstance(m.anchor_grid, list):  # new Detect Layer compatibility
                     delattr(m, 'anchor_grid')
                     setattr(m, 'anchor_grid', [torch.zeros(1)] * m.nl)
+                    m.grid = [torch.zeros(1)] * m.nl  # force regeneration with the new anchor grid
         elif type(m) is Conv:
             m._non_persistent_buffers_set = set()  # pytorch 1.6.0 compatibility
 

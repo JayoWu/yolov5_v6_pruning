@@ -1,292 +1,107 @@
-<div align="center">
-<p>
-   <a align="left" href="https://ultralytics.com/yolov5" target="_blank">
-   <img width="850" src="https://github.com/ultralytics/yolov5/releases/download/v1.0/splash.jpg"></a>
-</p>
-<br>
-<div>
-   <a href="https://github.com/ultralytics/yolov5/actions"><img src="https://github.com/ultralytics/yolov5/workflows/CI%20CPU%20testing/badge.svg" alt="CI CPU testing"></a>
-   <a href="https://zenodo.org/badge/latestdoi/264818686"><img src="https://zenodo.org/badge/264818686.svg" alt="YOLOv5 Citation"></a>
-   <a href="https://hub.docker.com/r/ultralytics/yolov5"><img src="https://img.shields.io/docker/pulls/ultralytics/yolov5?logo=docker" alt="Docker Pulls"></a>
-   <br>
-   <a href="https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a>
-   <a href="https://www.kaggle.com/ultralytics/yolov5"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open In Kaggle"></a>
-   <a href="https://join.slack.com/t/ultralytics/shared_invite/zt-w29ei8bp-jczz7QYUmDtgo6r6KcMIAg"><img src="https://img.shields.io/badge/Slack-Join_Forum-blue.svg?logo=slack" alt="Join Forum"></a>
-</div>
-<br>
-<div align="center">
-   <a href="https://github.com/ultralytics">
-   <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-social-github.png" width="2%"/>
-   </a>
-   <img width="2%" />
-   <a href="https://www.linkedin.com/company/ultralytics">
-   <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-social-linkedin.png" width="2%"/>
-   </a>
-   <img width="2%" />
-   <a href="https://twitter.com/ultralytics">
-   <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-social-twitter.png" width="2%"/>
-   </a>
-   <img width="2%" />
-   <a href="https://youtube.com/ultralytics">
-   <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-social-youtube.png" width="2%"/>
-   </a>
-   <img width="2%" />
-   <a href="https://www.facebook.com/ultralytics">
-   <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-social-facebook.png" width="2%"/>
-   </a>
-   <img width="2%" />
-   <a href="https://www.instagram.com/ultralytics/">
-   <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-social-instagram.png" width="2%"/>
-   </a>
-</div>
+# YOLOv5 v6 结构化通道剪枝
 
-<br>
-<p>
-YOLOv5 🚀 is a family of object detection architectures and models pretrained on the COCO dataset, and represents <a href="https://ultralytics.com">Ultralytics</a>
- open-source research into future vision AI methods, incorporating lessons learned and best practices evolved over thousands of hours of research and development.
-</p>
+[English](README.en.md)
 
-<!-- 
-<a align="center" href="https://ultralytics.com/yolov5" target="_blank">
-<img width="800" src="https://github.com/ultralytics/yolov5/releases/download/v1.0/banner-api.png"></a>
--->
+这个项目在 YOLOv5 v6 上实现结构化通道剪枝，可生成卷积层更窄的模型，并接入微调、检测和评估流程。项目最初用于叶片目标检测，下面的对比使用公开 COCO 图像验证流程和精度、速度的取舍。
 
-</div>
+本次复测中，**瓶颈内剪枝＋卷积校正**把 mAP@0.5:0.95 从初测 5% 档的 **36.89%** 恢复到 **41.86%**，剪前基线为 **44.20%**。同轮 CPU 前向中位数降低 **2.4%**，GPU 前向基本持平。
 
-## <div align="center">Documentation</div>
+## 数据划分
 
-See the [YOLOv5 Docs](https://docs.ultralytics.com) for full documentation on training, testing and deployment.
+| 用途 | 来源 | 图片数 |
+| --- | --- | ---: |
+| 稀疏训练、微调和卷积校正 | COCO128，按文件名排序后以种子 41 打乱，取前 112 张 | 112 |
+| 训练过程验证及方案筛选 | COCO128 的其余图像 | 16 |
+| 最终精度对比 | COCO val2017，固定的 128 张有标注图像，共 956 个框 | 128 |
 
-## <div align="center">Quick Start Examples</div>
+训练、开发和最终评估的图片 ID 互不重叠。最终样本 ID、原始测量数据和下载脚本都在仓库内。[COCO128](https://docs.ultralytics.com/datasets/detect/coco128) · [COCO](https://cocodataset.org/#download) · [评估图片 ID](benchmarks/coco-val128-ids.txt) · [实测 CSV](benchmarks/results.csv)
 
-<details open>
-<summary>Install</summary>
+历史叶片目录保留了标签和 [数据配置](medical_plants/data.yaml)。要复现原任务，需要补齐对应图像并指定独立验证集。
 
-[**Python>=3.6.0**](https://www.python.org/) is required with all
-[requirements.txt](https://github.com/ultralytics/yolov5/blob/master/requirements.txt) installed including
-[**PyTorch>=1.7**](https://pytorch.org/get-started/locally/):
-<!-- $ sudo apt update && apt install -y libgl1-mesa-glx libsm6 libxext6 libxrender-dev -->
+## 实测对比
 
-```bash
-$ git clone https://github.com/ultralytics/yolov5
-$ cd yolov5
-$ pip install -r requirements.txt
+基线为官方 YOLOv5s v6.0 权重经 3 轮稀疏训练后的检查点。精度评估使用 YOLOv5 的 `val.py`，FP32，`imgsz=640`，batch 8，置信度阈值 0.001，NMS IoU 阈值 0.60。测速使用融合卷积和 BN 的模型，固定 `640×640`、batch 1，预热后统计 24 张图的前向耗时中位数。GPU 为 RTX 4070 Laptop FP16，CPU 为双线程 FP32。
+
+### 初次实验
+
+两档全局 BN 剪枝各微调 5 轮。每个耗时箭头从同轮剪前基线指向该档剪后模型。
+
+| 全局候选通道目标 / 各层最低保留 | 参数量 | mAP@0.5 | mAP@0.5:0.95 | GPU ms/张 | CPU ms/张 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 5% / 90% | 6,994,709 | 58.77% | 36.89% | 37.73 → 35.65 | 307.2 → 295.8 |
+| 20% / 65% | 5,976,549 | 17.61% | 6.87% | 36.44 → 34.02 | 311.7 → 292.4 |
+
+### 后续复测
+
+瓶颈内方案保留残差和拼接分支的输出宽度，只裁 C3 瓶颈内部通道，再用训练图拟合下一层卷积。
+
+| 方案 | 参数量 | mAP@0.5 | mAP@0.5:0.95 | GPU ms/张 | CPU ms/张 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 剪前基线 | 7,235,389 | 64.60% | 44.20% | 8.06 | 176.8 |
+| 原 5% 掩码，修正日程后微调 16 轮 | 6,994,709 | 48.42% | 27.93% | — | — |
+| 瓶颈内剪枝＋校正，目标 12.5% | 6,953,453 | 63.17% | 41.86% | 8.04 | 172.6 |
+| 瓶颈内剪枝＋校正，目标 37.5% | 6,417,821 | 57.25% | 36.86% | 7.89 | 163.9 |
+
+瓶颈目标比例只应用于符合条件的内部通道，实际参数分别减少 **3.9%** 和 **11.3%**。较强档 CPU 前向中位数降低 **7.3%**，mAP@0.5:0.95 比剪前低 **7.34 个百分点**。耗时以各表内同轮对照为准。
+
+### 掉点排查
+
+- 在开发集上，原 5% 掩码只屏蔽 BN 缩放系数时，mAP@0.5:0.95 从 **43.93%** 降到 **33.95%**，真正裁切后为 **33.48%**。同时清零被删通道的 BN 缩放和偏置后，稠密屏蔽模型与紧凑模型的检测头输出最大差约为 **1.1×10⁻⁵**。主要损失出现在通道选择阶段。
+- 旧训练脚本预热下限为 1,000 个 batch，初测的稀疏训练和微调分别只有 42 和 70 个 batch。现已按配置计算预热步数，并在每轮末尾提交累计梯度。同掩码延长微调的结果见上表。
+- 使用相同的保守瓶颈掩码，开发集 mAP@0.5:0.95 在拟合卷积后从 **31.32%** 升到 **42.88%**。
+
+## 用法
+
+已验证环境为 Python 3.10、PyTorch 2.5.1、torchvision 0.20.1、CUDA 12.1 和 NumPy 1.26.3。以下命令从仓库根目录执行。[PyTorch 安装说明](https://pytorch.org/get-started/previous-versions/#v251)
+
+```sh
+python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu121
+python -m pip install -r requirements.txt "numpy==1.26.3" "opencv-python==4.11.0.86" "Pillow<10" "setuptools<81"
 ```
 
-</details>
+### 1. 准备公开数据与权重
 
-<details open>
-<summary>Inference</summary>
-
-Inference with YOLOv5 and [PyTorch Hub](https://github.com/ultralytics/yolov5/issues/36). Models automatically download
-from the [latest YOLOv5 release](https://github.com/ultralytics/yolov5/releases).
-
-```python
-import torch
-
-# Model
-model = torch.hub.load('ultralytics/yolov5', 'yolov5s')  # or yolov5m, yolov5l, yolov5x, custom
-
-# Images
-img = 'https://ultralytics.com/images/zidane.jpg'  # or file, Path, PIL, OpenCV, numpy, list
-
-# Inference
-results = model(img)
-
-# Results
-results.print()  # or .show(), .save(), .crop(), .pandas(), etc.
+```sh
+python benchmarks/prepare_data.py --output-dir runs/benchmark-data
 ```
 
-</details>
+脚本下载 [官方 YOLOv5s v6.0 权重](https://github.com/ultralytics/yolov5/releases/tag/v6.0)、COCO128 压缩包和固定的 COCO val2017 样本。`train.yaml` 用于训练、校正和开发验证，`val.yaml` 用于最终评估。
 
+### 2. 稀疏训练
 
-
-<details>
-<summary>Inference with detect.py</summary>
-
-`detect.py` runs inference on a variety of sources, downloading models automatically from
-the [latest YOLOv5 release](https://github.com/ultralytics/yolov5/releases) and saving results to `runs/detect`.
-
-```bash
-$ python detect.py --source 0  # webcam
-                            file.jpg  # image 
-                            file.mp4  # video
-                            path/  # directory
-                            path/*.jpg  # glob
-                            'https://youtu.be/NUsoVlDFqZg'  # YouTube
-                            'rtsp://example.com/media.mp4'  # RTSP, RTMP, HTTP stream
+```sh
+python train_sparsity.py --weights runs/benchmark-data/yolov5s-v6.0.pt --model-cfg cfg/yolov5s_v6.cfg --data runs/benchmark-data/train.yaml --hyp runs/benchmark-data/hyp-benchmark.yaml --epochs 3 --imgsz 416 --batch-size 8 --device 0 --workers 0 --noautoanchor -sr --scale 0.001 --prune 1 --project runs/demo --name sparse
 ```
 
-</details>
+### 3. 剪枝
 
-<details>
-<summary>Training</summary>
+保守瓶颈方案使用训练图进行校正。将 `--fraction` 改成 `0.375` 可运行较强档。
 
-Run commands below to reproduce results
-on [COCO](https://github.com/ultralytics/yolov5/blob/master/data/scripts/get_coco.sh) dataset (dataset auto-downloads on
-first use). Training times for YOLOv5s/m/l/x are 2/4/6/8 days on a single V100 (multi-GPU times faster). Use the
-largest `--batch-size` your GPU allows (batch sizes shown for 16 GB devices).
-
-```bash
-$ python train.py --data coco.yaml --cfg yolov5s.yaml --weights '' --batch-size 64
-                                         yolov5m                                40
-                                         yolov5l                                24
-                                         yolov5x                                16
+```sh
+python prune_bottleneck.py --weights runs/demo/sparse/weights/last.pt --cfg cfg/yolov5s_v6.cfg --data runs/benchmark-data/train.yaml --fraction 0.125 --device 0 --output-dir runs/demo/bottleneck
 ```
 
-<img width="800" src="https://user-images.githubusercontent.com/26833433/90222759-949d8800-ddc1-11ea-9fa1-1c97eed2b963.png">
+也可以运行全局 BN 剪枝，以 BN 缩放系数的绝对值给通道打分，并为残差分支共享掩码。
 
-</details>  
+```sh
+python prune_channels.py --weights runs/demo/sparse/weights/last.pt --cfg cfg/yolov5s_v6.cfg --global-percent 0.05 --layer-keep 0.90 --output-dir runs/demo/global
+```
 
-<details open>
-<summary>Tutorials</summary>
+两个入口都生成 `pruned.pt`、`pruned.cfg` 和 `pruned_for_finetune.pt`。`pruned.pt` 可直接用于检测和评估。另外两个文件配对用于微调，`--yaml-cfg` 使用与原模型匹配的 YOLOv5 YAML。
 
-* [Train Custom Data](https://github.com/ultralytics/yolov5/wiki/Train-Custom-Data)&nbsp; 🚀 RECOMMENDED
-* [Tips for Best Training Results](https://github.com/ultralytics/yolov5/wiki/Tips-for-Best-Training-Results)&nbsp; ☘️
-  RECOMMENDED
-* [Weights & Biases Logging](https://github.com/ultralytics/yolov5/issues/1289)&nbsp; 🌟 NEW
-* [Roboflow for Datasets, Labeling, and Active Learning](https://github.com/ultralytics/yolov5/issues/4975)&nbsp; 🌟 NEW
-* [Multi-GPU Training](https://github.com/ultralytics/yolov5/issues/475)
-* [PyTorch Hub](https://github.com/ultralytics/yolov5/issues/36)&nbsp; ⭐ NEW
-* [TorchScript, ONNX, CoreML Export](https://github.com/ultralytics/yolov5/issues/251) 🚀
-* [Test-Time Augmentation (TTA)](https://github.com/ultralytics/yolov5/issues/303)
-* [Model Ensembling](https://github.com/ultralytics/yolov5/issues/318)
-* [Model Pruning/Sparsity](https://github.com/ultralytics/yolov5/issues/304)
-* [Hyperparameter Evolution](https://github.com/ultralytics/yolov5/issues/607)
-* [Transfer Learning with Frozen Layers](https://github.com/ultralytics/yolov5/issues/1314)&nbsp; ⭐ NEW
-* [TensorRT Deployment](https://github.com/wang-xinyu/tensorrtx)
+```sh
+python prune_finetune.py --cfg runs/demo/global/pruned.cfg --weights runs/demo/global/pruned_for_finetune.pt --yaml-cfg models/yolov5s.yaml --data runs/benchmark-data/train.yaml --hyp runs/benchmark-data/hyp-benchmark.yaml --epochs 5 --imgsz 416 --batch-size 8 --device 0 --workers 0 --noautoanchor --project runs/demo --name finetune
+```
 
-</details>
+### 4. 对比和推理
 
-## <div align="center">Environments</div>
+```sh
+python benchmarks/compare.py --data runs/benchmark-data/val.yaml --weights runs/demo/sparse/weights/last.pt runs/demo/bottleneck/pruned.pt --names sparse bottleneck --device 0 --output runs/demo/compare.csv
+python detect.py --weights runs/demo/bottleneck/pruned.pt --source data/images --imgsz 640 --device 0
+```
 
-Get started in seconds with our verified environments. Click each icon below for details.
+`compare.py` 同时输出 CSV 和 JSON，后者记录每轮耗时。CPU 环境可使用 `--device cpu`。上述训练命令使用修正后的预热与梯度更新日程，重新训练的指标可能与历史表格不同。
 
-<div align="center">
-    <a href="https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb">
-        <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-colab-small.png" width="15%"/>
-    </a>
-    <a href="https://www.kaggle.com/ultralytics/yolov5">
-        <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-kaggle-small.png" width="15%"/>
-    </a>
-    <a href="https://hub.docker.com/r/ultralytics/yolov5">
-        <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-docker-small.png" width="15%"/>
-    </a>
-    <a href="https://github.com/ultralytics/yolov5/wiki/AWS-Quickstart">
-        <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-aws-small.png" width="15%"/>
-    </a>
-    <a href="https://github.com/ultralytics/yolov5/wiki/GCP-Quickstart">
-        <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-gcp-small.png" width="15%"/>
-    </a>
-</div>  
+## 来源与许可
 
-## <div align="center">Integrations</div>
-
-<div align="center">
-    <a href="https://wandb.ai/site?utm_campaign=repo_yolo_readme">
-        <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-wb-long.png" width="49%"/>
-    </a>
-    <a href="https://roboflow.com/?ref=ultralytics">
-        <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-roboflow-long.png" width="49%"/>
-    </a>
-</div>
-
-|Weights and Biases|Roboflow ⭐ NEW|
-|:-:|:-:|
-|Automatically track and visualize all your YOLOv5 training runs in the cloud with [Weights & Biases](https://wandb.ai/site?utm_campaign=repo_yolo_readme)|Label and automatically export your custom datasets directly to YOLOv5 for training with [Roboflow](https://roboflow.com/?ref=ultralytics) |
-
-
-<!-- ## <div align="center">Compete and Win</div>
-
-We are super excited about our first-ever Ultralytics YOLOv5 🚀 EXPORT Competition with **$10,000** in cash prizes!
-
-<p align="center">
-  <a href="https://github.com/ultralytics/yolov5/discussions/3213">
-  <img width="850" src="https://github.com/ultralytics/yolov5/releases/download/v1.0/banner-export-competition.png"></a>
-</p> -->
-
-## <div align="center">Why YOLOv5</div>
-
-<p align="left"><img width="800" src="https://user-images.githubusercontent.com/26833433/136901921-abcfcd9d-f978-4942-9b97-0e3f202907df.png"></p>
-<details>
-  <summary>YOLOv5-P5 640 Figure (click to expand)</summary>
-
-<p align="left"><img width="800" src="https://user-images.githubusercontent.com/26833433/136763877-b174052b-c12f-48d2-8bc4-545e3853398e.png"></p>
-</details>
-<details>
-  <summary>Figure Notes (click to expand)</summary>
-
-* **COCO AP val** denotes mAP@0.5:0.95 metric measured on the 5000-image [COCO val2017](http://cocodataset.org) dataset over various inference sizes from 256 to 1536.
-* **GPU Speed** measures average inference time per image on [COCO val2017](http://cocodataset.org) dataset using a [AWS p3.2xlarge](https://aws.amazon.com/ec2/instance-types/p3/) V100 instance at batch-size 32.
-* **EfficientDet** data from [google/automl](https://github.com/google/automl) at batch size 8.
-* **Reproduce** by `python val.py --task study --data coco.yaml --iou 0.7 --weights yolov5n6.pt yolov5s6.pt yolov5m6.pt yolov5l6.pt yolov5x6.pt`
-</details>
-
-### Pretrained Checkpoints
-
-[assets]: https://github.com/ultralytics/yolov5/releases
-[TTA]: https://github.com/ultralytics/yolov5/issues/303
-
-|Model |size<br><sup>(pixels) |mAP<sup>val<br>0.5:0.95 |mAP<sup>val<br>0.5 |Speed<br><sup>CPU b1<br>(ms) |Speed<br><sup>V100 b1<br>(ms) |Speed<br><sup>V100 b32<br>(ms) |params<br><sup>(M) |FLOPs<br><sup>@640 (B)
-|---                    |---  |---    |---    |---    |---    |---    |---    |---
-|[YOLOv5n][assets]      |640  |28.4   |46.0   |**45** |**6.3**|**0.6**|**1.9**|**4.5**
-|[YOLOv5s][assets]      |640  |37.2   |56.0   |98     |6.4    |0.9    |7.2    |16.5
-|[YOLOv5m][assets]      |640  |45.2   |63.9   |224    |8.2    |1.7    |21.2   |49.0
-|[YOLOv5l][assets]      |640  |48.8   |67.2   |430    |10.1   |2.7    |46.5   |109.1
-|[YOLOv5x][assets]      |640  |50.7   |68.9   |766    |12.1   |4.8    |86.7   |205.7
-|                       |     |       |       |       |       |       |       |
-|[YOLOv5n6][assets]     |1280 |34.0   |50.7   |153    |8.1    |2.1    |3.2    |4.6
-|[YOLOv5s6][assets]     |1280 |44.5   |63.0   |385    |8.2    |3.6    |16.8   |12.6
-|[YOLOv5m6][assets]     |1280 |51.0   |69.0   |887    |11.1   |6.8    |35.7   |50.0
-|[YOLOv5l6][assets]     |1280 |53.6   |71.6   |1784   |15.8   |10.5   |76.8   |111.4
-|[YOLOv5x6][assets]<br>+ [TTA][TTA]|1280<br>1536 |54.7<br>**55.4** |**72.4**<br>72.3 |3136<br>- |26.2<br>- |19.4<br>- |140.7<br>- |209.8<br>- 
-
-<details>
-  <summary>Table Notes (click to expand)</summary>
-
-* All checkpoints are trained to 300 epochs with default settings and hyperparameters.
-* **mAP<sup>val</sup>** values are for single-model single-scale on [COCO val2017](http://cocodataset.org) dataset.<br>Reproduce by `python val.py --data coco.yaml --img 640 --conf 0.001 --iou 0.65`
-* **Speed** averaged over COCO val images using a [AWS p3.2xlarge](https://aws.amazon.com/ec2/instance-types/p3/) instance. NMS times (~1 ms/img) not included.<br>Reproduce by `python val.py --data coco.yaml --img 640 --conf 0.25 --iou 0.45`
-* **TTA** [Test Time Augmentation](https://github.com/ultralytics/yolov5/issues/303) includes reflection and scale augmentations.<br>Reproduce by `python val.py --data coco.yaml --img 1536 --iou 0.7 --augment`
-
-</details>
-
-## <div align="center">Contribute</div>
-
-We love your input! We want to make contributing to YOLOv5 as easy and transparent as possible. Please see
-our [Contributing Guide](CONTRIBUTING.md) to get started, and fill out
-the [YOLOv5 Survey](https://ultralytics.com/survey?utm_source=github&utm_medium=social&utm_campaign=Survey) to provide 
-thoughts and feedback on your experience with YOLOv5. Thank you!
-
-## <div align="center">Contact</div>
-
-For issues running YOLOv5 please visit [GitHub Issues](https://github.com/ultralytics/yolov5/issues). For business or
-professional support requests please visit [https://ultralytics.com/contact](https://ultralytics.com/contact).
-
-<br>
-
-<div align="center">
-    <a href="https://github.com/ultralytics">
-        <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-social-github.png" width="3%"/>
-    </a>
-    <img width="3%" />
-    <a href="https://www.linkedin.com/company/ultralytics">
-        <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-social-linkedin.png" width="3%"/>
-    </a>
-    <img width="3%" />
-    <a href="https://twitter.com/ultralytics">
-        <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-social-twitter.png" width="3%"/>
-    </a>
-    <img width="3%" />
-    <a href="https://youtube.com/ultralytics">
-        <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-social-youtube.png" width="3%"/>
-    </a>
-    <img width="3%" />
-    <a href="https://www.facebook.com/ultralytics">
-        <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-social-facebook.png" width="3%"/>
-    </a>
-    <img width="3%" />
-    <a href="https://www.instagram.com/ultralytics/">
-        <img src="https://github.com/ultralytics/yolov5/releases/download/v1.0/logo-social-instagram.png" width="3%"/>
-    </a>
-</div>
+基于 [Ultralytics YOLOv5 v6.0](https://github.com/ultralytics/yolov5/releases/tag/v6.0)，全局通道剪枝流程参考 [ZJU-lishuang/yolov5_prune](https://github.com/ZJU-lishuang/yolov5_prune)。项目代码遵循 [GPL-3.0](LICENSE)。
